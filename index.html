@@ -898,6 +898,8 @@ body[data-x=checkout] .hdr,body[data-x=done] .hdr{display:none}
 <div class="toast" id="toast"></div>
 
 <script src="data.js"></script>
+<!-- live products exported by aliexpress-tracker (export_to_store.py); optional -->
+<script src="live-products.js" onerror="void 0"></script>
 <!-- LOCAL PREVIEW ONLY: remove the next line (and preview-images.js) before going live -->
 <script src="preview-images.js"></script>
 <script>
@@ -920,6 +922,16 @@ const PRODUCTS=window.ROWS.map(([title,price,old,off,rate,sold,del,deal],i)=>{
     ico:(ICONS.find(([re])=>re.test(title))||[0,"🛍"])[1],bg:`rgb(${h})`,
     top:(sold||0)>5000,isNew:/christmas|ornament|balaclava|winter|bonnet|glitter|lights/i.test(title)};
 });
+
+/* live products from aliexpress-tracker: appended after the snapshot so existing ids stay stable */
+(window.LIVE_PRODUCTS||[]).forEach((l,k)=>{
+  const i=PRODUCTS.length,h=HUES[k%HUES.length];
+  PRODUCTS.push({id:i,title:l.title,price:l.price,old:l.old,off:l.off,rate:l.rate,sold:l.sold,del:l.del,deal:false,
+    img:l.img,ico:"🛍",bg:`rgb(${h})`,top:l.sold>5000,isNew:false,live:true,url:l.url,deal:l.off>=50&&k<12});
+});
+/* with live data present, the old Dec-1 snapshot stays addressable (orders, shops) but is hidden from the feed and deals rail */
+const LIVE_ON=PRODUCTS.some(p=>p.live);
+if(LIVE_ON)PRODUCTS.forEach(p=>{if(!p.live)p.hidden=true});
 
 /* ---------- currency ---------- */
 let cur="UZS";const RATE=12800;
@@ -1010,7 +1022,7 @@ go(0);
 /* ---------- deals rail ---------- */
 const track=document.getElementById("track");
 function renderDeals(){
-  track.innerHTML=PRODUCTS.filter(p=>p.deal).map(p=>`
+  track.innerHTML=PRODUCTS.filter(p=>p.deal&&!p.hidden).map(p=>`
    <div class="dcard" data-id="${p.id}"><div class="ph" style="background:${p.bg}">${pic(p)}</div>
    <b>${fmt(p.price)}</b><s>${fmt(p.old)}</s><em>-${p.off}%</em><p>${p.title}</p></div>`).join("");
   track.querySelectorAll(".dcard").forEach(c=>c.onclick=()=>{location.hash="product/"+c.dataset.id});
@@ -1027,7 +1039,7 @@ const grid=document.getElementById("grid"),wish=new Set();
 let shown=24,filter=p=>!p.deal;
 const TABS={all:p=>!p.deal,sale:p=>!p.deal&&p.off>=50,best:p=>!p.deal&&p.sold>1500,new:p=>!p.deal&&p.isNew};
 function renderGrid(){
-  const list=PRODUCTS.filter(filter);
+  const list=PRODUCTS.filter(p=>!p.hidden&&filter(p)).sort((a,b)=>!!b.live-!!a.live); /* live tracker products first (stable sort) */
   grid.innerHTML=list.slice(0,shown).map(cardHTML).join("")||'<div class="empty">Nothing found. Try another search.</div>';
   document.getElementById("loadMore").style.display=list.length>shown?"block":"none";
 }
