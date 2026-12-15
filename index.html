@@ -924,11 +924,16 @@ const PRODUCTS=window.ROWS.map(([title,price,old,off,rate,sold,del,deal],i)=>{
 });
 
 /* live products from aliexpress-tracker: appended after the snapshot so existing ids stay stable */
-(window.LIVE_PRODUCTS||[]).forEach((l,k)=>{
-  const i=PRODUCTS.length,h=HUES[k%HUES.length];
-  PRODUCTS.push({id:i,title:l.title,price:l.price,old:l.old,off:l.off,rate:l.rate,sold:l.sold,del:l.del,deal:false,
-    img:l.img,ico:"🛍",bg:`rgb(${h})`,top:l.sold>5000,isNew:false,live:true,url:l.url,deal:l.off>=50&&k<12});
-});
+const LIVE_BY_ID=new Map();
+function addLive(l,k,extra){
+  if(LIVE_BY_ID.has(l.id))return LIVE_BY_ID.get(l.id);
+  const i=PRODUCTS.length,h=HUES[i%HUES.length];
+  const p={id:i,liveId:l.id,title:l.title,price:l.price,old:l.old,off:l.off,rate:l.rate,sold:l.sold,del:l.del,
+    img:l.img,ico:"🛍",bg:`rgb(${h})`,top:l.sold>5000,isNew:false,live:true,url:l.url,
+    deal:!extra&&l.off>=50&&k<12,extra:!!extra};
+  PRODUCTS.push(p);LIVE_BY_ID.set(l.id,p);return p;
+}
+(window.LIVE_PRODUCTS||[]).forEach((l,k)=>addLive(l,k,false));
 /* with live data present, the old Dec-1 snapshot stays addressable (orders, shops) but is hidden from the feed and deals rail */
 const LIVE_ON=PRODUCTS.some(p=>p.live);
 if(LIVE_ON)PRODUCTS.forEach(p=>{if(!p.live)p.hidden=true});
@@ -984,12 +989,34 @@ q.oninput=()=>{
 };
 q.onblur=()=>setTimeout(()=>sug.style.display="none",100);
 document.getElementById("searchForm").onsubmit=e=>{e.preventDefault();runSearch(q.value||q.placeholder)};
-function runSearch(term){
-  sug.style.display="none";
+function localSearch(term){
   const words=term.toLowerCase().split(/\s+/).filter(Boolean);
   filter=p=>words.some(w=>p.title.toLowerCase().includes(w.replace(/s$/,"")));
+  filter.search=true;
   shown=24;renderGrid();toast(`Results for “${term}”`);
+}
+/* live search: the server scrapes aliexpress.ru for the term (≈10 s); falls back to local filtering */
+let searchSeq=0;
+async function runSearch(term){
+  sug.style.display="none";term=(term||"").trim();if(!term)return;
+  const my=++searchSeq;
+  location.hash="";
+  grid.innerHTML=`<div class="empty">Searching aliexpress.ru for “${term.replace(/[<>&]/g,"")}”…</div>`;
+  document.getElementById("loadMore").style.display="none";
   toFeed();
+  try{
+    const r=await fetch("/api/search?q="+encodeURIComponent(term));
+    if(my!==searchSeq)return;
+    if(!r.ok)throw new Error(r.status);
+    const d=await r.json();
+    if(!d.products||!d.products.length)throw new Error("empty");
+    const ids=new Set(d.products.map(l=>addLive(l,0,true)).map(p=>p.id));
+    filter=p=>ids.has(p.id);filter.search=true;
+    shown=24;renderGrid();toast(`Results for “${term}”`);
+  }catch(e){
+    if(my!==searchSeq)return;
+    localSearch(term);
+  }
 }
 
 /* ---------- hero carousel ---------- */
@@ -1039,7 +1066,7 @@ const grid=document.getElementById("grid"),wish=new Set();
 let shown=24,filter=p=>!p.deal;
 const TABS={all:p=>!p.deal,sale:p=>!p.deal&&p.off>=50,best:p=>!p.deal&&p.sold>1500,new:p=>!p.deal&&p.isNew};
 function renderGrid(){
-  const list=PRODUCTS.filter(p=>!p.hidden&&filter(p)).sort((a,b)=>!!b.live-!!a.live); /* live tracker products first (stable sort) */
+  const list=PRODUCTS.filter(p=>!p.hidden&&(!p.extra||filter.search)&&filter(p)).sort((a,b)=>!!b.live-!!a.live); /* live tracker products first (stable sort) */
   grid.innerHTML=list.slice(0,shown).map(cardHTML).join("")||'<div class="empty">Nothing found. Try another search.</div>';
   document.getElementById("loadMore").style.display=list.length>shown?"block":"none";
 }
