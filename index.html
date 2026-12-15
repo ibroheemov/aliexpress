@@ -747,6 +747,9 @@ body.srch .sr{display:grid;grid-template-columns:230px minmax(0,1fr);gap:28px;pa
 .sr-main .empty{grid-column:1/-1}
 @media(max-width:1100px){body.srch .sr{grid-template-columns:1fr}.sr-side{display:none}.sr-main .grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:720px){.sr-main .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.langmenu{position:fixed;z-index:300;background:#fff;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.18);padding:6px;width:150px}
+.langmenu button{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:8px;font:inherit;font-size:14px;cursor:pointer}
+.langmenu button:hover{background:#f4f4f6}.langmenu button.on{font-weight:700;background:#f4f4f6}
 </style>
 </head>
 <body>
@@ -1211,7 +1214,7 @@ document.getElementById("ordersBtn").onclick=()=>{location.hash="account/orders"
 document.getElementById("avatarBtn").onclick=()=>{location.hash="account"};
 document.getElementById("cityBtn").onclick=()=>{const c=["Samarkand","Tashkent","Bukhara","Namangan"],el=document.getElementById("cityName");
   const i=(c.indexOf(el.textContent)+1)%c.length;el.textContent=c[i];toast("Delivery city: "+c[i])};
-document.getElementById("langBtn").onclick=e=>{e.target.textContent=e.target.textContent==="EN"?"UZ":"EN";toast("Language switch is a stub")};
+document.getElementById("langBtn").onclick=e=>{e.stopPropagation();toggleLangMenu()};
 document.getElementById("curBtn").onclick=e=>{cur=cur==="UZS"?"USD":"UZS";e.target.textContent=cur;renderDeals();renderGrid();cart.render();renderAccount()};
 
 const TRUCK='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 6h12v10H2zM14 9h4l4 4v3h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>';
@@ -1306,7 +1309,7 @@ function renderPage(pg){
       :`<p class="cp-e">You don't have any ${cTab==="expired"?"expired ":""}coupons yet</p>`;
   }
   if(pg==="settings"){
-    document.getElementById("sLang").textContent=document.getElementById("langBtn").textContent==="UZ"?"O‘zbekcha":"English";
+    document.getElementById("sLang").textContent=LANGS[LANG];
     document.getElementById("sCur").textContent=cur==="UZS"?"Uzbekistan som":"US dollar";
   }
   if(pg==="chat"){
@@ -1334,7 +1337,7 @@ document.getElementById("acctPage").addEventListener("click",e=>{
   if(t.id==="supItem"){chatOpen=true;rerender()}
   if(t.id==="readAll"){chatOpen=chatOpen;toast("All chats marked as read")}
   if(d.cf&&d.cf!=="chats"){toast(`No ${d.cf} yet`)}
-  if(d.s){({name:()=>toast("Name editing — connect your account backend"),lang:()=>{document.getElementById("langBtn").click();rerender()},
+  if(d.s){({name:()=>toast("Name editing — connect your account backend"),lang:()=>{cycleLang();rerender()},
      cur:()=>{document.getElementById("curBtn").click();rerender()},out:()=>{location.hash="";toast("Logged out (demo)")}}[d.s]||(()=>toast(t.textContent.trim())))()}
 });
 document.getElementById("acctPage").addEventListener("click",e=>{if(e.target.closest("#pg-orders .card,#pg-wish .card"))cardClick(e)});
@@ -1719,7 +1722,207 @@ function delivery(d){if(!d)return"";const[days,rest]=d.split(", ");const n=days.
 let tt;function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t.classList.add("on");
   clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),1800)}
 
+/* ---------- i18n: English / Русский / O‘zbekcha ----------
+   Text is translated in the DOM as it renders (dictionary + patterns), so every dynamically built page is covered.
+   Originals are remembered, so switching back to English is lossless. Fixture content (mock reviews, orders) and
+   seller product titles stay as they are. */
+const LANGS={en:"English",ru:"Русский",uz:"O‘zbekcha"};
+let LANG=(()=>{try{return localStorage.getItem("lang")}catch(e){return null}})();if(!LANGS[LANG])LANG="en";
+const TR=[
+["Catalog","Каталог","Katalog"],["Find","Найти","Qidirish"],["Orders","Заказы","Buyurtmalar"],["Cart","Корзина","Savat"],
+["Account","Аккаунт","Profil"],["Black Friday","Чёрная пятница","Qora juma"],["Flash Deals","Молниеносные скидки","Tezkor chegirmalar"],
+["Top products","Топ-товары","Top mahsulotlar"],["Samarkand","Самарканд","Samarqand"],["For you","Для вас","Siz uchun"],
+["Sale","Распродажа","Chegirmalar"],["Bestsellers","Хиты продаж","Eng ko‘p sotilganlar"],["New year","Новый год","Yangi yil"],
+["📱 Mobile Phones","📱 Мобильные телефоны","📱 Mobil telefonlar"],["💻 Computers","💻 Компьютеры","💻 Kompyuterlar"],
+["🎧 Electronics","🎧 Электроника","🎧 Elektronika"],["🏠 Home Appliances","🏠 Бытовая техника","🏠 Maishiy texnika"],
+["🛠 Home Improvement & Tools","🛠 Обустройство дома и инструменты","🛠 Uy ta’miri va asboblar"],
+["🛡 Security & Protection","🛡 Безопасность и защита","🛡 Xavfsizlik va himoya"],
+["🚗 Automobiles & Motorcycles","🚗 Автомобили и мотоциклы","🚗 Avtomobil va mototsikllar"],
+["🪴 Home, Garden & Office","🪴 Дом, сад и офис","🪴 Uy, bog‘ va ofis"],["🛋 Furniture","🛋 Мебель","🛋 Mebel"],
+["👕 Clothing","👕 Одежда","👕 Kiyim"],["👟 Shoes","👟 Обувь","👟 Poyabzal"],["💍 Accessories","💍 Аксессуары","💍 Aksessuarlar"],
+["🎒 Luggage & Bags","🎒 Багаж и сумки","🎒 Yuk va sumkalar"],["⚽ Sports & Entertainment","⚽ Спорт и развлечения","⚽ Sport va ko‘ngilochar"],
+["🍼 Mother & Kids","🍼 Мама и малыш","🍼 Ona va bola"],["🐾 Pet Products","🐾 Товары для животных","🐾 Uy hayvonlari uchun"],
+["💄 Beauty & Health","💄 Красота и здоровье","💄 Go‘zallik va salomatlik"],["🧸 Toys & Hobbies","🧸 Игрушки и хобби","🧸 O‘yinchoqlar va xobbi"],
+["Mobile Phone Accessories","Аксессуары для телефонов","Telefon aksessuarlari"],["Mobile Phone Parts","Запчасти для телефонов","Telefon ehtiyot qismlari"],
+["Sim Cards & Accessories","SIM-карты и аксессуары","SIM-kartalar va aksessuarlar"],["Satellite Phones","Спутниковые телефоны","Sun’iy yo‘ldosh telefonlari"],
+["View all","Смотреть все","Hammasi"],["Sale up to 90%","Скидки до 90%","90% gacha chegirma"],
+["top picks","лучший выбор","eng yaxshi tanlov"],["Bestsellers, now up to 90% off","Хиты продаж со скидкой до 90%","Eng ko‘p sotilganlar — 90% gacha chegirma"],
+["Shop the sale ›","К распродаже ›","Chegirmalarga ›"],["up to","до","chegirma"],["Tech week","Неделя техники","Texnika haftaligi"],
+["mega deals","мега-скидки","mega chegirmalar"],["Mini PCs, SSDs & memory cards","Мини-ПК, SSD и карты памяти","Mini-kompyuterlar, SSD va xotira kartalari"],
+["See tech deals ›","Техно-скидки ›","Texnika chegirmalari ›"],["Ready for","Готовьтесь к","Tayyorlaning:"],["new year","новому году","yangi yilga"],
+["Decor, gifts and winter warmers","Декор, подарки и зимнее тепло","Dekor, sovg‘alar va qishki issiqlik"],["Find a gift ›","Найти подарок ›","Sovg‘a topish ›"],
+["TOP","ТОП","TOP"],["Show more","Показать ещё","Yana ko‘rsatish"],["Best match","Лучшее совпадение","Eng mos"],["Most orders","Больше заказов","Ko‘proq buyurtmalar"],
+["Price: low to high","Цена: по возрастанию","Narx: arzondan qimmatga"],["Price: high to low","Цена: по убыванию","Narx: qimmatdan arzonga"],
+["Select a category","Выберите категорию","Kategoriyani tanlang"],["Filters","Фильтры","Filtrlar"],["or more","или более","yoki undan ko‘p"],
+["Delivery","Доставка","Yetkazib berish"],["delivery","доставка","yetkazib berish"],["Free","Бесплатно","Bepul"],["free","бесплатно","bepul"],
+["up to 10 days","до 10 дней","10 kungacha"],["up to 14 days","до 14 дней","14 kungacha"],["Price (UZS)","Цена (UZS)","Narx (UZS)"],
+["from","от","dan"],["to","до","gacha"],["Search everywhere","Искать везде","Hamma joydan qidirish"],
+["Nothing found. Try other filters.","Ничего не найдено. Попробуйте другие фильтры.","Hech narsa topilmadi. Boshqa filtrlarni sinab ko‘ring."],
+["Nothing found. Try another search.","Ничего не найдено. Попробуйте другой запрос.","Hech narsa topilmadi. Boshqa so‘rovni sinab ko‘ring."],
+["Live search unavailable — showing stored products","Живой поиск недоступен — показаны сохранённые товары","Jonli qidiruv mavjud emas — saqlangan mahsulotlar ko‘rsatildi"],
+["Favorites","Избранное","Sevimlilar"],["Favorite shops","Избранные магазины","Sevimli do‘konlar"],["My Reviews","Мои отзывы","Mening sharhlarim"],
+["Questions and answers","Вопросы и ответы","Savol-javoblar"],["Coupons","Купоны","Kuponlar"],["Settings and Data","Настройки и данные","Sozlamalar va ma’lumotlar"],
+["Fresh deals","Свежие скидки","Yangi chegirmalar"],["and free","и бесплатная","va bepul"],["Support","Поддержка","Qo‘llab-quvvatlash"],
+["AliExpress Guide","Руководство AliExpress","AliExpress qo‘llanmasi"],["AliExpress shopper","Покупатель AliExpress","AliExpress xaridori"],
+["Chats","Чаты","Chatlar"],["My Favorites","Моё избранное","Mening sevimlilarim"],["Buy It Again","Купить снова","Qayta sotib olish"],
+["HOT","ХИТ","HOT"],["Sale hits","Хиты распродажи","Chegirma hitlari"],["The coolest stuff at the best prices","Лучшие товары по лучшим ценам","Eng yaxshi narxlarda eng zo‘r mahsulotlar"],
+["More ›","Ещё ›","Yana ›"],["Previously seen","Вы смотрели","Ko‘rib chiqqanlaringiz"],["History","История","Tarix"],
+["More To Love","Вам может понравиться","Sizga yoqishi mumkin"],["My orders","Мои заказы","Mening buyurtmalarim"],
+["Purchased items","Купленные товары","Sotib olingan mahsulotlar"],["Active","Активные","Faol"],["Archive","Архив","Arxiv"],
+["Review","Оценить","Baholash"],["Dispute","Споры","Nizolar"],["Confirm receipt","Подтвердить получение","Qabul qilinganini tasdiqlash"],
+["Selected for you","Подобрано для вас","Siz uchun tanlangan"],["Products","Товары","Mahsulotlar"],["Wishlists","Списки желаний","Istaklar ro‘yxati"],
+["You are not subscribed to any shops yet. Add the stores you like to favourites","Вы пока не подписаны на магазины. Добавьте понравившиеся магазины в избранное","Hali hech qaysi do‘konga obuna bo‘lmagansiz. Yoqqan do‘konlarni sevimlilarga qo‘shing"],
+["Top Sellers on AliExpress","Топ-продавцы AliExpress","AliExpress eng yaxshi sotuvchilari"],["My reviews","Мои отзывы","Mening sharhlarim"],
+["My questions","Мои вопросы","Mening savollarim"],["My answers","Мои ответы","Mening javoblarim"],
+["You haven't asked any questions about products yet","Вы ещё не задавали вопросов о товарах","Siz hali mahsulotlar haqida savol bermagansiz"],
+["Discounts are applied automatically when you are placing an order.","Скидки применяются автоматически при оформлении заказа.","Chegirmalar buyurtma berishda avtomatik qo‘llaniladi."],
+["Expired","Истекшие","Muddati o‘tgan"],["Add a number","Добавить номер","Raqam qo‘shish"],["Verify your email","Подтвердите почту","Emailni tasdiqlang"],
+["Change password","Изменить пароль","Parolni o‘zgartirish"],["Delivery Addresses","Адреса доставки","Yetkazib berish manzillari"],
+["Saved cards","Сохранённые карты","Saqlangan kartalar"],["Uzbekistan som","Узбекский сум","O‘zbek so‘mi"],
+["Account actions","Действия с аккаунтом","Hisob amallari"],["Log out","Выйти","Chiqish"],["Disputes","Споры","Nizolar"],
+["✓ Read all","✓ Прочитать все","✓ Hammasini o‘qish"],["AliExpress Help","Помощь AliExpress","AliExpress yordami"],["Go shopping","К покупкам","Xaridga o‘tish"],
+["How can we help you?","Чем мы можем помочь?","Sizga qanday yordam bera olamiz?"],["My order","Мой заказ","Mening buyurtmam"],
+["How to place an order","Как оформить заказ","Buyurtmani qanday rasmiylashtirish"],
+["Change the phone number in an order","Изменить номер телефона в заказе","Buyurtmadagi telefon raqamini o‘zgartirish"],
+["When will my order ship","Когда отправят мой заказ","Buyurtmam qachon jo‘natiladi"],["Track an order","Отследить заказ","Buyurtmani kuzatish"],
+["Cancel an order","Отменить заказ","Buyurtmani bekor qilish"],["My order did not arrive","Мой заказ не пришёл","Buyurtmam yetib kelmadi"],
+["Product search","Поиск товаров","Mahsulot qidirish"],["Search by category","Поиск по категориям","Kategoriya bo‘yicha qidirish"],
+["Search filters","Фильтры поиска","Qidiruv filtrlari"],["Choosing a quality product","Как выбрать качественный товар","Sifatli mahsulotni tanlash"],
+["Payment","Оплата","To‘lov"],["Payment methods","Способы оплаты","To‘lov usullari"],["Prices in another currency","Цены в другой валюте","Boshqa valyutadagi narxlar"],
+["Delivery times","Сроки доставки","Yetkazib berish muddatlari"],["Free delivery","Бесплатная доставка","Bepul yetkazib berish"],
+["Change the delivery city","Изменить город доставки","Yetkazib berish shahrini o‘zgartirish"],["Disputes and returns","Споры и возвраты","Nizolar va qaytarish"],
+["Open a dispute","Открыть спор","Nizo ochish"],["Return a product","Вернуть товар","Mahsulotni qaytarish"],["Customs and duties","Таможня и пошлины","Bojxona va bojlar"],
+["Do I pay customs duty","Платить ли таможенную пошлину","Bojxona boji to‘lanadimi"],["Change your name or email","Изменить имя или почту","Ism yoki emailni o‘zgartirish"],
+["Delete your account","Удалить аккаунт","Hisobni o‘chirish"],["Contact support","Связаться с поддержкой","Yordam xizmatiga murojaat"],
+["Deals and discounts","Акции и скидки","Aksiya va chegirmalar"],["Where to find deals","Где найти акции","Aksiyalarni qayerdan topish"],
+["Your cart is empty","Ваша корзина пуста","Savatingiz bo‘sh"],["Total","Итого","Jami"],["Checkout","Оформить заказ","Buyurtma berish"],
+["wireless earbuds","беспроводные наушники","simsiz quloqchinlar"],["Wishlist","В избранное","Sevimlilarga"],["Sort","Сортировка","Saralash"],
+["Search all orders","Поиск по заказам","Barcha buyurtmalardan qidirish"],["Search by articles","Поиск по статьям","Maqolalar bo‘yicha qidirish"],
+["Products you open will show up here.","Открытые вами товары появятся здесь.","Ochgan mahsulotlaringiz shu yerda ko‘rinadi."],
+["It's empty here yet","Здесь пока пусто","Bu yerda hozircha bo‘sh"],
+["Add products ♡ to your favorites to explore or buy them later","Добавляйте товары ♡ в избранное, чтобы вернуться к ним позже","Keyinroq ko‘rish yoki sotib olish uchun mahsulotlarni ♡ sevimlilarga qo‘shing"],
+["Homepage","Главная","Bosh sahifa"],["Orders delivered","Доставлено заказов","Yetkazilgan buyurtmalar"],["Go to the shop →","В магазин →","Do‘konga o‘tish →"],
+["You don't have goods yet for which you can leave a review","У вас пока нет товаров, на которые можно оставить отзыв","Sharh qoldirish mumkin bo‘lgan mahsulotlaringiz hali yo‘q"],
+["Go for shopping","Перейти к покупкам","Xaridga o‘tish"],["Welcome coupon","Приветственный купон","Xush kelibsiz kuponi"],
+["On your first order over 200 000 UZS","На первый заказ от 200 000 UZS","200 000 UZS dan oshgan birinchi buyurtmaga"],
+["On orders over 500 000 UZS","На заказы от 500 000 UZS","500 000 UZS dan oshgan buyurtmalarga"],
+["To favourites","В избранное","Sevimlilarga"],["Share","Поделиться","Ulashish"],["Characteristics","Характеристики","Xususiyatlar"],
+["Description","Описание","Tavsif"],["Color: Black","Цвет: чёрный","Rang: qora"],["Color: White","Цвет: белый","Rang: oq"],["Color: Blue","Цвет: синий","Rang: ko‘k"],
+["Black","Чёрный","Qora"],["White","Белый","Oq"],["Blue","Синий","Ko‘k"],["Brand Name","Бренд","Brend"],["None","Нет","Yo‘q"],
+["Origin","Происхождение","Ishlab chiqarilgan joy"],["Mainland China","Материковый Китай","Materik Xitoy"],["Material","Материал","Material"],
+["Plastic, metal","Пластик, металл","Plastmassa, metall"],["Style","Стиль","Uslub"],["Modern","Современный","Zamonaviy"],
+["Measurement unit","Единица измерения","O‘lchov birligi"],["piece/pieces","шт.","dona"],["Each pack","В упаковке","Har bir qadoqda"],
+["View All","Смотреть все","Hammasini ko‘rish"],["Price per 1 item","Цена за 1 шт.","1 dona narxi"],["Add to Cart","В корзину","Savatga qo‘shish"],
+["Buy now","Купить сейчас","Hozir sotib olish"],["self-pickup","самовывоз","olib ketish"],["post office","почтовое отделение","pochta bo‘limi"],
+["75-Day Buyer Protection","75 дней защиты покупателя","75 kunlik xaridor himoyasi"],["top","топ","top"],
+["Similar products","Похожие товары","O‘xshash mahsulotlar"],["Reviews","Отзывы","Sharhlar"],["Ask a question","Задать вопрос","Savol berish"],
+["All photos from buyers","Все фото покупателей","Xaridorlarning barcha rasmlari"],["All reviews","Все отзывы","Barcha sharhlar"],
+["Product name","Название товара","Mahsulot nomi"],["Delivery time","Срок доставки","Yetkazib berish muddati"],["Is Customized","Индивидуальный заказ","Buyurtma asosida"],
+["No","Нет","Yo‘q"],["Yes","Да","Ha"],["Package","Упаковка","Qadoq"],["Seller Recommendations","Рекомендации продавца","Sotuvchi tavsiyalari"],
+["New","Новинка","Yangi"],["To recommendations","К рекомендациям","Tavsiyalarga"],["Delivery is","Доставка:","Yetkazib berish:"],
+["to Samarkand free","в Самарканд бесплатно","Samarqandga bepul"],["Select all","Выбрать все","Hammasini tanlash"],
+["Delete selected","Удалить выбранные","Tanlanganlarni o‘chirish"],["Remove","Удалить","O‘chirish"],["Increase","Увеличить","Ko‘paytirish"],
+["Decrease","Уменьшить","Kamaytirish"]
+];
+/* [pattern, ru, uz]: $1.. are the captured parts */
+const PATS=[
+[/^(\d[\d\s]*) sold$/,"$1 купили","$1 ta sotilgan"],
+[/^up to (\d+) days, free$/,"до $1 дней, бесплатно","$1 kungacha, bepul"],
+[/^up to (\d+) days, from (.+)$/,"до $1 дней, от $2","$1 kungacha, $2 dan"],
+[/^(\d+) results for “(.*)”$/,"Результатов по «$2»: $1","«$2» bo‘yicha $1 ta natija"],
+[/^Searching aliexpress\.ru for “(.*)”…$/,"Ищем на aliexpress.ru: «$1»…","aliexpress.ru da qidirilmoqda: «$1»…"],
+[/^Results for “(.*)”$/,"Результаты по «$1»","«$1» bo‘yicha natijalar"],
+[/^Slide (\d+)$/,"Слайд $1","Slayd $1"],[/^(\d+) reviews?$/,"$1 отзывов","$1 ta sharh"],
+[/^(\d+) (?:bought|purchased)$/,"$1 купили","$1 ta sotib olingan"],[/^All (\d+) reviews$/,"Все отзывы: $1","Barcha sharhlar: $1"],
+[/^View all \((\d+)\)$/,"Смотреть все ($1)","Hammasi ($1)"],[/^Left (.+) pcs\.$/,"Осталось $1 шт.","Qoldi: $1 dona"],
+[/^🏷 Discount from (\d+) pcs\. ›$/,"🏷 Скидка от $1 шт. ›","🏷 $1 donadan chegirma ›"],
+[/^(-\d+%) another (\d+) days?$/,"$1 ещё $2 дн.","$1 yana $2 kun"],[/^Selected (\d+) out of (\d+)$/,"Выбрано $1 из $2","$2 tadan $1 tasi tanlandi"],
+[/^(\d+) items?$/,"$1 товаров","$1 ta mahsulot"],[/^Item id (\d+)$/,"ID товара $1","Mahsulot ID: $1"],
+[/^Order №(\d+)$/,"Заказ №$1","Buyurtma №$1"],[/^Quantity: (\d+)pcs?$/,"Количество: $1 шт.","Miqdor: $1 dona"],
+[/^Size: (.+)$/,"Размер: $1","Hajm: $1"],[/^(\d+)pcs?$/,"$1 шт.","$1 dona"]
+];
+const DICT={ru:new Map(),uz:new Map()};
+const stripLead=s=>s.replace(/^[^\p{L}\d]+/u,"");
+TR.forEach(([en,ru,uz])=>{DICT.ru.set(en,ru);DICT.uz.set(en,uz);const b=stripLead(en);
+  if(b!==en&&!DICT.ru.has(b)){DICT.ru.set(b,stripLead(ru));DICT.uz.set(b,stripLead(uz))}});
+const I18N_MONTHS=[["jan","january","января","yanvar"],["feb","february","февраля","fevral"],["mar","march","марта","mart"],["apr","april","апреля","aprel"],
+ ["may","may","мая","may"],["jun","june","июня","iyun"],["jul","july","июля","iyul"],["aug","august","августа","avgust"],
+ ["sep","september","сентября","sentabr"],["oct","october","октября","oktabr"],["nov","november","ноября","noyabr"],["dec","december","декабря","dekabr"]];
+const DATE_RE=/^[\d\s–-]+([A-Za-z]{3,9})(\s\d{4})?$/;
+function trCore(key){
+  let out=DICT[LANG].get(key);
+  if(out===undefined)for(const p of PATS)if(p[0].test(key)){out=key.replace(p[0],LANG==="ru"?p[1]:p[2]);break}
+  if(out===undefined){const d=DATE_RE.exec(key);   /* "13 - 15 Dec", "30 September 2026" */
+    if(d){const m=I18N_MONTHS.find(x=>x[0]===d[1].toLowerCase()||x[1]===d[1].toLowerCase());
+      if(m)out=key.replace(d[1],LANG==="ru"?m[2]:m[3])}}
+  if(out===undefined&&/ [·|] /.test(key)){   /* "Black · 1pc", "Black | 128GB" */
+    let hit=false;const parts=key.split(/( [·|] )/).map(x=>{const o=/ [·|] /.test(x)?null:trCore(x);if(o!==null)hit=true;return o===null?x:o});
+    if(hit)out=parts.join("")}
+  return out;
+}
+function tr(text){
+  if(LANG==="en")return null;
+  const key=text.trim();if(!key||!/\p{L}/u.test(key))return null;
+  const out=trCore(key);
+  return out===undefined?null:text.replace(key,()=>out);
+}
+const T_ORIG=new WeakMap(),A_ORIG=new WeakMap(),SKIP=/^(SCRIPT|STYLE|TEXTAREA)$/,NOEL=/^(SCRIPT|STYLE)$/,ATTRS=["placeholder","aria-label","title"];
+function trText(n){
+  const p=n.parentNode;if(!p||SKIP.test(p.nodeName))return;
+  const rec=T_ORIG.get(n),cur=n.nodeValue,src=rec&&cur===rec.out?rec.src:cur,out=tr(src);
+  if(out!==null){T_ORIG.set(n,{src,out});if(cur!==out)n.nodeValue=out}
+  else if(rec){if(cur===rec.out)n.nodeValue=rec.src;T_ORIG.delete(n)}
+}
+function trAttrs(e){
+  for(const a of ATTRS){
+    const v=e.getAttribute(a);if(v==null)continue;
+    let m=A_ORIG.get(e);const rec=m&&m[a],src=rec&&v===rec.out?rec.src:v,out=tr(src);
+    if(out!==null){if(!m){m={};A_ORIG.set(e,m)}m[a]={src,out};if(v!==out)e.setAttribute(a,out)}
+    else if(rec){if(v===rec.out)e.setAttribute(a,rec.src);delete m[a]}
+  }
+}
+function trTree(root){
+  if(root.nodeType===3)return trText(root);
+  if(root.nodeType!==1||NOEL.test(root.nodeName))return;
+  trAttrs(root);
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);let n;
+  while(n=w.nextNode())n.nodeType===3?trText(n):(NOEL.test(n.nodeName)||trAttrs(n));
+}
+const i18nObs=new MutationObserver(ms=>{
+  i18nObs.disconnect();
+  try{for(const m of ms){
+    if(m.type==="childList")m.addedNodes.forEach(trTree);
+    else if(m.type==="characterData")trText(m.target);
+    else trAttrs(m.target);
+  }}finally{i18nWatch()}
+});
+const i18nWatch=()=>i18nObs.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTRS});
+function setLang(l){
+  if(!LANGS[l])return;
+  LANG=l;try{localStorage.setItem("lang",l)}catch(e){}
+  document.documentElement.lang=l;
+  i18nObs.disconnect();
+  document.getElementById("langBtn").textContent=l.toUpperCase();
+  trTree(document.body);
+  i18nObs.takeRecords();i18nWatch();
+  const sl=document.getElementById("sLang");if(sl)sl.textContent=LANGS[l];
+  document.querySelectorAll(".langmenu button").forEach(b=>b.classList.toggle("on",b.dataset.l===l));
+}
+const cycleLang=()=>setLang({en:"ru",ru:"uz",uz:"en"}[LANG]);
+function toggleLangMenu(){
+  let m=document.querySelector(".langmenu");
+  if(m){m.remove();return}
+  const b=document.getElementById("langBtn").getBoundingClientRect();
+  m=document.createElement("div");m.className="langmenu";
+  m.style.cssText=`top:${b.bottom+6}px;left:${Math.max(8,b.right-150)}px`;
+  m.innerHTML=Object.entries(LANGS).map(([k,v])=>`<button data-l="${k}" class="${k===LANG?"on":""}">${v}</button>`).join("");
+  m.onclick=e=>{const k=e.target.dataset.l;if(k){setLang(k);m.remove()}};
+  document.body.appendChild(m);
+}
+document.addEventListener("click",e=>{const m=document.querySelector(".langmenu");if(m&&!e.target.closest(".langmenu,#langBtn"))m.remove()});
+
 load();renderDeals();renderGrid();cart.render();route();
+setLang(LANG);
 </script>
 </body>
 </html>
