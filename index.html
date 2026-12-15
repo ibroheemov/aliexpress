@@ -723,6 +723,30 @@ body[data-x=checkout] .hdr,body[data-x=done] .hdr{display:none}
   .copy h2{font-size:36px}.copy .cta{padding:0 28px;height:42px}
   .mega{flex-direction:column;height:70vh}.cats{width:100%;height:50%}
 }
+
+/* ---------- search results page (modelled on aliexpress.ru/wholesale) ---------- */
+.sr{display:none}
+body.srch #hero,body.srch #deals,body.srch #feedTabs,body.srch #grid,body.srch #loadMore{display:none!important}
+body.srch .sr{display:grid;grid-template-columns:230px minmax(0,1fr);gap:28px;padding-top:18px;align-items:start}
+.sr-side{font-size:14px}
+.sr-side h4{margin:0 0 10px;font-size:13px;font-weight:600;color:#8d8d97}
+.sr-side .cats{display:flex;flex-direction:column;margin-bottom:22px}
+.sr-side .cats a{padding:9px 6px;cursor:pointer;color:#111;border-radius:6px;line-height:18px}
+.sr-side .cats a:hover{background:#f4f4f6}
+.sr-side .cats a.all{color:#3b82f6}
+.sr-side label.ck{display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer}
+.sr-side label.ck input{width:16px;height:16px;accent-color:#111}
+.sr-side .grp{margin:0 0 18px}.sr-side .grp>b{display:block;font-weight:600;margin-bottom:6px}
+.sr-side .stars{color:#ff8a00;letter-spacing:1px}
+.sr-side .price2{display:flex;gap:8px}
+.sr-side .price2 input{width:100%;min-width:0;height:40px;border:1px solid #e0e0e6;border-radius:8px;padding:0 10px;font:inherit}
+.sr-top{display:flex;align-items:center;gap:16px;margin-bottom:14px}
+.sr-top select{height:40px;border:1px solid #e0e0e6;border-radius:8px;padding:0 12px;font:inherit;background:#fff;cursor:pointer}
+.sr-top .cnt{color:#6b6b75;font-size:14px}
+.sr-main .grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+.sr-main .empty{grid-column:1/-1}
+@media(max-width:1100px){body.srch .sr{grid-template-columns:1fr}.sr-side{display:none}.sr-main .grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:720px){.sr-main .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -788,6 +812,20 @@ body[data-x=checkout] .hdr,body[data-x=done] .hdr{display:none}
   </div>
   <div class="grid" id="grid"></div>
   <button class="loadmore" id="loadMore">Show more</button>
+  <div class="sr" id="sr">
+    <aside class="sr-side" id="srSide"></aside>
+    <section class="sr-main">
+      <div class="sr-top">
+        <select id="srSort" aria-label="Sort">
+          <option value="best">Best match</option><option value="orders">Most orders</option>
+          <option value="asc">Price: low to high</option><option value="desc">Price: high to low</option>
+        </select>
+        <span class="cnt" id="srCount"></span>
+      </div>
+      <div class="grid" id="srGrid"></div>
+      <button class="loadmore" id="srMore">Show more</button>
+    </section>
+  </div>
 </main>
 
 <main class="wrap" id="acctPage">
@@ -975,6 +1013,7 @@ function toggleCat(force){
    :'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Catalog</span>';
 }
 document.getElementById("catBtn").onclick=()=>toggleCat();
+document.addEventListener("click",e=>{if(e.target.closest(".hdr a.logo"))srClose()});
 document.getElementById("overlay").onclick=()=>toggleCat(false);
 addEventListener("keydown",e=>{if(e.key==="Escape"){toggleCat(false);cart.close()}});
 
@@ -989,34 +1028,71 @@ q.oninput=()=>{
 };
 q.onblur=()=>setTimeout(()=>sug.style.display="none",100);
 document.getElementById("searchForm").onsubmit=e=>{e.preventDefault();runSearch(q.value||q.placeholder)};
-function localSearch(term){
-  const words=term.toLowerCase().split(/\s+/).filter(Boolean);
-  filter=p=>words.some(w=>p.title.toLowerCase().includes(w.replace(/s$/,"")));
-  filter.search=true;
-  shown=24;renderGrid();toast(`Results for “${term}”`);
+/* ---------- search results page (layout and filters modelled on aliexpress.ru/wholesale) ---------- */
+const SR={term:"",items:[],f:{sale:false,rate:false,free:false,d10:false,d14:false,from:"",to:""},sort:"best",shown:24};
+const srGrid=document.getElementById("srGrid"),srMore=document.getElementById("srMore"),srSort=document.getElementById("srSort");
+srGrid.onclick=cardClick;
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function srClose(){document.body.classList.remove("srch");searchSeq++}
+const dayOf=p=>p.del?parseInt(p.del):99;
+function srList(){
+  const f=SR.f,from=parseFloat(f.from),to=parseFloat(f.to);
+  const l=SR.items.filter(p=>(!f.sale||p.off>0)&&(!f.rate||p.rate>=4)&&(!f.free||/free/.test(p.del||"free"))
+    &&(!f.d10||dayOf(p)<=10)&&(!f.d14||dayOf(p)<=14)&&(isNaN(from)||p.price>=from)&&(isNaN(to)||p.price<=to));
+  if(SR.sort==="orders")l.sort((a,b)=>b.sold-a.sold);
+  else if(SR.sort==="asc")l.sort((a,b)=>a.price-b.price);
+  else if(SR.sort==="desc")l.sort((a,b)=>b.price-a.price);
+  return l;
 }
-/* live search: the server scrapes aliexpress.ru for the term (≈10 s); falls back to local filtering */
+function srRender(msg){
+  const l=srList();
+  document.getElementById("srCount").textContent=msg||`${l.length} results for “${SR.term}”`;
+  srGrid.innerHTML=msg?`<div class="empty">${esc(msg)}</div>`:(l.slice(0,SR.shown).map(cardHTML).join("")||'<div class="empty">Nothing found. Try other filters.</div>');
+  srMore.style.display=!msg&&l.length>SR.shown?"block":"none";
+}
+function srSide(){
+  const cats=Object.keys(CATS).map(c=>c.slice(c.indexOf(" ")+1));
+  const ck=(k,label)=>`<label class="ck"><input type="checkbox" data-sf="${k}" ${SR.f[k]?"checked":""}>${label}</label>`;
+  document.getElementById("srSide").innerHTML=`<h4>Select a category</h4>
+    <div class="cats">${cats.map(c=>`<a data-sc="${esc(c)}">${esc(c)}</a>`).join("")}<a class="all" data-sc="${esc(SR.term)}">Search everywhere</a></div>
+    <h4>Filters</h4>
+    <div class="grp">${ck("sale","Sale")}${ck("rate",'<span class="stars">★★★★</span> or more')}</div>
+    <div class="grp"><b>Delivery</b>${ck("free","Free")}${ck("d10","up to 10 days")}${ck("d14","up to 14 days")}</div>
+    <div class="grp"><b>Price (UZS)</b><div class="price2"><input data-sp="from" inputmode="numeric" placeholder="from" value="${SR.f.from}"><input data-sp="to" inputmode="numeric" placeholder="to" value="${SR.f.to}"></div></div>`;
+  const side=document.getElementById("srSide");
+  side.querySelectorAll("[data-sc]").forEach(a=>a.onclick=()=>runSearch(a.dataset.sc));
+  side.querySelectorAll("[data-sf]").forEach(i=>i.onchange=()=>{SR.f[i.dataset.sf]=i.checked;SR.shown=24;srRender()});
+  side.querySelectorAll("[data-sp]").forEach(i=>i.oninput=()=>{SR.f[i.dataset.sp]=i.value.replace(/[^\d.]/g,"");SR.shown=24;srRender()});
+}
+srSort.onchange=()=>{SR.sort=srSort.value;SR.shown=24;srRender()};
+srMore.onclick=()=>{SR.shown+=24;srRender()};
+function localMatches(term){
+  const words=term.toLowerCase().split(/\s+/).filter(Boolean);
+  return PRODUCTS.filter(p=>!p.hidden&&words.some(w=>p.title.toLowerCase().includes(w.replace(/s$/,""))));
+}
+/* live search: the server scrapes aliexpress.ru for the term (≈10 s); falls back to the stored products */
 let searchSeq=0;
 async function runSearch(term){
   sug.style.display="none";term=(term||"").trim();if(!term)return;
   const my=++searchSeq;
-  location.hash="";
-  grid.innerHTML=`<div class="empty">Searching aliexpress.ru for “${term.replace(/[<>&]/g,"")}”…</div>`;
-  document.getElementById("loadMore").style.display="none";
-  toFeed();
+  if(location.hash)location.hash="";
+  SR.term=term;SR.items=[];SR.shown=24;SR.sort="best";srSort.value="best";
+  document.body.classList.add("srch");
+  srSide();srRender(`Searching aliexpress.ru for “${term}”…`);
+  scrollTo({top:0,behavior:"smooth"});
   try{
     const r=await fetch("/api/search?q="+encodeURIComponent(term));
     if(my!==searchSeq)return;
     if(!r.ok)throw new Error(r.status);
     const d=await r.json();
     if(!d.products||!d.products.length)throw new Error("empty");
-    const ids=new Set(d.products.map(l=>addLive(l,0,true)).map(p=>p.id));
-    filter=p=>ids.has(p.id);filter.search=true;
-    shown=24;renderGrid();toast(`Results for “${term}”`);
+    SR.items=d.products.map(l=>addLive(l,0,true));
   }catch(e){
     if(my!==searchSeq)return;
-    localSearch(term);
+    SR.items=localMatches(term);
+    toast("Live search unavailable — showing stored products");
   }
+  srRender();
 }
 
 /* ---------- hero carousel ---------- */
@@ -1092,6 +1168,7 @@ function cardClick(e){
 grid.onclick=cardClick;
 document.getElementById("loadMore").onclick=()=>{shown+=24;renderGrid()};
 function setTab(t){
+  srClose();
   document.querySelectorAll("[data-t]").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
   filter=TABS[t];shown=24;renderGrid();
   toFeed();

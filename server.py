@@ -23,6 +23,9 @@ from ae_parse import parse_item
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("PORT", 8000))
 CHANNEL = os.environ.get("CHROME_CHANNEL")  # e.g. "chrome" locally; unset in Docker
+# Uzbekistan / UZS / Tashkent (Chilanzar): what aliexpress.ru shows a visitor from there.
+REGION_COOKIE = os.environ.get("REGION_COOKIE",
+    "b_locale=ru_RU&c_tp=UZS&region=UZ&site=rus&province=934200140000000000&city=934200140009000000")
 CACHE_TTL = 600
 MAX_PER_MIN = 6
 SERVED_EXT = {".html", ".js", ".css", ".png", ".jpg", ".svg", ".ico", ".webp"}
@@ -42,25 +45,29 @@ def scrape(query):
     url = "https://aliexpress.ru/wholesale?SearchText=" + query.replace(" ", "+")
     found = {}
     with sync_playwright() as p:
-        kw = {"headless": True}
+        kw = {"headless": True, "args": ["--disable-blink-features=AutomationControlled"]}
         if CHANNEL:
             kw["channel"] = CHANNEL
         else:
-            kw["args"] = ["--no-sandbox"]
+            kw["args"].append("--no-sandbox")
         browser = p.chromium.launch(**kw)
         try:
-            ctx = browser.new_context(locale="ru-RU")
-            ctx.add_cookies([{"name": "aep_usuc_f", "value": "site=rus&c_tp=RUB&region=RU&b_locale=ru_RU",
+            # A "HeadlessChrome" user agent makes the site ignore the region cookie and show rubles.
+            ua = (f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  f"(KHTML, like Gecko) Chrome/{browser.version} Safari/537.36")
+            ctx = browser.new_context(locale="ru-RU", user_agent=ua, timezone_id="Asia/Tashkent",
+                                      viewport={"width": 1512, "height": 900})
+            ctx.add_cookies([{"name": "aep_usuc_f", "value": REGION_COOKIE,
                               "domain": ".aliexpress.ru", "path": "/"}])
             page = ctx.new_page()
             page.goto(url, wait_until="domcontentloaded", timeout=30000)
             time.sleep(3)
-            for _ in range(8):
+            for _ in range(14):
                 for c in page.evaluate(JS_CARDS):
                     href = c["href"].split("?")[0]
                     if c["text"] and len(c["text"]) >= len(found.get(href, {}).get("text", "")):
                         found[href] = c
-                if len(found) >= 40:
+                if len(found) >= 60:
                     break
                 page.mouse.wheel(0, 1500)
                 time.sleep(1)

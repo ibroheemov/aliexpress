@@ -17,19 +17,20 @@ def _num(text):
     return float(re.sub(r"[\s\xa0]", "", text).replace(",", "."))
 
 
-def uzs(v):
-    return round(v * RUB_TO_UZS, 2)
+def uzs(v, cur="RUB"):
+    """Prices already in UZS (the site serves them for the Uzbekistan region) are kept as shown."""
+    return round(v if "UZS" in cur else v * RUB_TO_UZS, 2)
 
 
-def delivery(s):
-    """'до 14 дней, от 85 ₽' -> '14d, from 13600.00' (store format)."""
+def delivery(s, cur="RUB"):
+    """'до 14 дней, от 73 270.97 UZS' -> '14d, from 73270.97' (store format: '14d, free' | '14d, from N')."""
     if not s:
         return ""
     days = re.search(r"(\d+)\s*дн", s)
     days = days.group(1) if days else "14"
-    m = re.search(r"от\s*([\d\s\xa0]+)", s)
+    m = re.search(r"от\s*([\d\s\xa0]+(?:[.,]\d+)?)", s)
     if m:
-        return f"{days}d, from {uzs(float(re.sub(r'[^\d]', '', m.group(1)))):.2f}"
+        return f"{days}d, from {uzs(_num(m.group(1)), cur):.2f}"
     return f"{days}d, free"
 
 
@@ -42,6 +43,7 @@ def parse_item(url, text, image):
     parts = [p for p in parts if p and not p.startswith(NOISE)]
     title = rating = sold = disc = deliv = None
     prices = []
+    cur = "RUB"
     for part in parts:
         if COUPON.match(part):
             continue
@@ -49,6 +51,7 @@ def parse_item(url, text, image):
             sold = int(re.sub(r"\D", "", m.group(1)))
         elif m := PRICE.match(part):
             prices.append(_num(m.group(1)))
+            cur = m.group(2)
         elif m := DISCOUNT.match(part):
             disc = int(m.group(1))
         elif RATING.match(part):
@@ -62,8 +65,8 @@ def parse_item(url, text, image):
     price = min(prices)
     old = max(prices) if len(prices) > 1 else 0
     return {
-        "id": idm.group(1), "title": title, "price": uzs(price),
-        "old": uzs(old) if old > price else 0, "off": disc or 0,
-        "rate": rating or 0, "sold": sold or 0, "del": delivery(deliv),
+        "id": idm.group(1), "title": title, "price": uzs(price, cur),
+        "old": uzs(old, cur) if old > price else 0, "off": disc or 0,
+        "rate": rating or 0, "sold": sold or 0, "del": delivery(deliv, cur),
         "img": image or "", "url": url.split("?")[0],
     }
