@@ -3,7 +3,8 @@ Serves the store and a live search API:  GET /api/search?q=usb+cable
 
 Each search opens aliexpress.ru in headless Chromium (Playwright), reads the
 product cards and returns them in the store's product format. Results are cached
-for 10 minutes; searches are rate-limited per client and run at most 2 at a time.
+for 10 minutes and saved to search-cache.json, so older
+results are reused (also after a restart) when a new search comes back empty; searches are rate-limited per client and run at most 2 at a time.
 
 Run locally:  py server.py        (uses your installed Chrome)
 In Docker:    see Dockerfile      (uses Playwright's bundled Chromium)
@@ -16,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
 from ae_parse import parse_item
 
@@ -27,11 +28,22 @@ CHANNEL = os.environ.get("CHROME_CHANNEL")  # e.g. "chrome" locally; unset in Do
 REGION_COOKIE = os.environ.get("REGION_COOKIE",
     "b_locale=ru_RU&c_tp=UZS&region=UZ&site=rus&province=934200140000000000&city=934200140009000000")
 CACHE_TTL = 600
+CACHE_FILE = os.path.join(ROOT, "search-cache.json")
 MAX_PER_MIN = 6
 SERVED_EXT = {".html", ".js", ".css", ".png", ".jpg", ".svg", ".ico", ".webp"}
 
 slots = threading.Semaphore(2)
-cache, hits = {}, {}
+
+
+def load_cache():
+    try:
+        with open(CACHE_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+cache, hits = load_cache(), {}
 lock = threading.Lock()
 
 JS_CARDS = """() => [...document.querySelectorAll("a[href*='/item/']")].map(a => {
@@ -45,32 +57,39 @@ def scrape(query):
     url = "https://aliexpress.ru/wholesale?SearchText=" + query.replace(" ", "+")
     found = {}
     with sync_playwright() as p:
-        kw = {"headless": True, "args": ["--disable-blink-features=AutomationControlled"]}
+        kw = {"headless": True, "args": []}
         if CHANNEL:
             kw["channel"] = CHANNEL
         else:
             kw["args"].append("--no-sandbox")
         browser = p.chromium.launch(**kw)
         try:
-            # A "HeadlessChrome" user agent makes the site ignore the region cookie and show rubles.
-            ua = (f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                  f"(KHTML, like Gecko) Chrome/{browser.version} Safari/537.36")
-            ctx = browser.new_context(locale="ru-RU", user_agent=ua, timezone_id="Asia/Tashkent",
+            ctx = browser.new_context(locale="ru-RU", timezone_id="Asia/Tashkent",
                                       viewport={"width": 1512, "height": 900})
             ctx.add_cookies([{"name": "aep_usuc_f", "value": REGION_COOKIE,
                               "domain": ".aliexpress.ru", "path": "/"}])
             page = ctx.new_page()
             page.goto(url, wait_until="domcontentloaded", timeout=30000)
-            time.sleep(3)
-            for _ in range(14):
+            if "/punish" in page.url:  # verification page instead of results: give up at once
+                print(f"search {query!r}: aliexpress.ru served its verification page", flush=True)
+                return []
+            try:
+                page.wait_for_selector("a[href*='/item/']", timeout=8000)
+            except PlaywrightTimeout:
+                print(f"search {query!r}: no product cards within 8s", flush=True)
+                return []
+            stale = 0
+            for _ in range(10):
+                before = len(found)
                 for c in page.evaluate(JS_CARDS):
                     href = c["href"].split("?")[0]
                     if c["text"] and len(c["text"]) >= len(found.get(href, {}).get("text", "")):
                         found[href] = c
-                if len(found) >= 60:
+                stale = stale + 1 if len(found) == before else 0
+                if len(found) >= 36 or (found and stale >= 2):
                     break
                 page.mouse.wheel(0, 1500)
-                time.sleep(1)
+                time.sleep(0.7)
         finally:
             browser.close()
     out = [parse_item(h, c["text"], c["image"]) for h, c in found.items()]
@@ -83,11 +102,21 @@ def search(query):
         hit = cache.get(key)
         if hit and time.time() - hit[0] < CACHE_TTL:
             return hit[1]
-    with slots:
-        products = scrape(query)
+    try:
+        with slots:
+            products = scrape(query)
+    except Exception:
+        if not hit:
+            raise
+        products = []
+    if not products and hit:  # blocked or failed now: older results beat none
+        return hit[1]
     if products:  # never cache a blocked/empty result
         with lock:
             cache[key] = (time.time(), products)
+            with open(CACHE_FILE + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(cache, f, ensure_ascii=False)
+            os.replace(CACHE_FILE + ".tmp", CACHE_FILE)
     return products
 
 

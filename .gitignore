@@ -1,2 +1,5 @@
 .claude/
 .DS_Store
+search-cache.json*
+.venv/
+__pycache__/
